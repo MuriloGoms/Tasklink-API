@@ -1,21 +1,8 @@
-import express from "express"
+import 'dotenv/config';
+import app from './app.js'
 
-const app = express();
+const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
-
-app.get("/health", (req, res) => {
-    return res.status(200).json({status: "ok"});
-});
-
-app.listen(3000, () => {
-    console.log("API executando em http://localhost:3000");
-});
-
-//Criando rotas
-
-app.get("/tasks", listTask);
-app.post("/tasks", criarTask);
-app.get("/tasks:id", showTask);
-app.patch("/tasks:id", updateTask);
-app.delete("/tasks:id", deleteTask);
+app.listen(PORT, () => {
+    console.log(`Servidor rodando na porta ${PORT}`);
+})
