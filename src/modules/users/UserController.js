@@ -4,12 +4,19 @@ import { Result } from "pg";
 
 export async function createUser(req, res) {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, confirmPassword } = req.body;
 
     // Verificação dos campos
-    if (!name || !email || !password) {
+    if (!name || !email || !password || !confirmPassword) {
       return res.status(400).json({
         message: "Todos os campos são obrigatórios.",
+      });
+    }
+
+    // Verifica se as senhas estão iguais
+    if(password !== confirmPassword){
+      return res.status(400).json({
+        message: "As senhas não são iguais."
       });
     }
 
@@ -85,9 +92,8 @@ export async function loginUser(req, res) {
     return res.status(201).json({
         message: "Login realizado com sucesso",
         user: {
-            id: user.id,
-            email: user.email,
-            password: user.password
+            id: user.user_id,
+            email: user.user_email,
         }
     });
 }
