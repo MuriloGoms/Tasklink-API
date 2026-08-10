@@ -7,8 +7,10 @@ export async function login(email, password) {
     const user = await UserRepository.findByEmail(email);
 
     if(!user){
-        throw new Error("Email ou senha incorretos."); }
+        throw new Error("Email ou senha incorretos."); 
+    }
 
+    // Compara a senha digitada pelo usuario com a senha que esta no banco
     const passwordIsValid = await bcrypt.compare(password, user.user_password);
 
     if(!passwordIsValid){
