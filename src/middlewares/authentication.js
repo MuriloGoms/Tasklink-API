@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 
+// middleware: verifica a validade do token
 export function authentication(req, res, next){
     const authHeader = req.headers.authorization;
 
