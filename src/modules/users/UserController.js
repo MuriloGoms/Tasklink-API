@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import database from "../../database/connection.js";
 import { Result } from "pg";
+import * as UserRepository from '../users/UserRepository.js';
 
 export async function createUser(req, res) {
   try {
@@ -54,46 +55,23 @@ export async function createUser(req, res) {
   }
 }
 
-export async function loginUser(req, res) {
-    
-    const {email, password} = req.body;
+export async function getMe(req, res){
+  try{
+    const user = await UserRepository.findById(req.user_id);
 
-    // Verificação dos campos
-    if(!email || !password){
-        return res.status(400).json({
-            message: "Todos os campos são obrigatórios."
-        });
+    if(!user){
+      return res.status(404).json({
+        message: "Usuário não encontrado."
+      });
     }
 
-    // Verificação do email
-    const result = await database.query('SELECT * FROM users WHERE user_email = $1', [email]);
-
-    // Essa variavel guarda o usuario encontrado no banco
-    const users = result.rows;
-
-    if(users.length === 0){
-        return res.status(401).json({
-            message: "Email ou senha incorreto."
-        });
-    }
-    const user = users[0];
-    
-    // Compara a senha criptografada com a senha digitada pelo usuario
-    const passwordIsValid = await bcrypt.compare(password, user.user_password)
-
-    // Verifica se a comparação das senhas é válida
-    if(!passwordIsValid){
-        return res.status(401).json({
-            message: "Email ou senha incorreto."
-        });
-    }
-
-    // Mensagem de succeso ao logar o usuario
-    return res.status(201).json({
-        message: "Login realizado com sucesso",
-        user: {
-            id: user.user_id,
-            email: user.user_email,
-        }
+    return res.status(200).json({
+      user
     });
+  }
+  catch(error){
+    return res.satus(500).json({
+      message: "Falha ao buscar o usuário."
+    });
+  }
 }
