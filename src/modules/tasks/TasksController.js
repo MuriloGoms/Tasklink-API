@@ -1,25 +1,66 @@
-import * as TaskRepository from './TasksRepository.js'
+import * as TaskRepository from "./TasksRepository.js";
+import database from "../../database/connection.js";
 
-export async function createTask(req, res){
-    try{
-        const { title, description, type, reward, deadline} = req.body;
+export async function createTask(req, res) {
+  try {
+    const { title, description, type, reward, deadline } = req.body;
 
-        const userId = req.user.userId;
+    const userId = req.user.userId;
 
-        const task = await TaskRepository.create({
-            userId,
-            title,
-            description,
-            type,
-            reward,
-            deadline
-        });
+    const task = await TaskRepository.create({
+      userId,
+      title,
+      description,
+      type,
+      reward,
+      deadline,
+    });
 
     return res.status(200).json(task);
-    }
-    catch(error) {
-        return res.status(500).json({
-            message: "Não foi possível criar a missão.", error: error.message
+  } catch (error) {
+    return res.status(500).json({
+      message: "Não foi possível criar a missão.",
+      error: error.message,
+    });
+  }
+}
+
+export async function acceptTask(req, res) {
+  try {
+    const taskId = req.params.id;
+    const userId = req.user.id;
+
+    //Buscar missao
+    const existingTask = await database.query(
+        "SELECT mission_id FROM mission WHERE mission_id = $1",
+        [taskId]
+    );
+
+    //Verificar se esta disponivel
+    if(existingTask.rows.length == 0){
+        return  res.status(201).json({
+            message: "A missão escolhida não esta disponível."
         });
     }
+    //Criar relacao user_tasks
+    await database.query(
+        "INSERT INTO user_task(user_id, mission_id, task_status, accepted_at) values ($1, $2, $3, NOW()",
+        [userId, taskId, "accepted"]
+    )
+    //Atualizar task_status
+    await database.query(
+        "UPDATE missions SET status_mission = $1 WHERE mission_id = $2",
+        ["accepted", taskId]
+    );
+
+    return res.status(200).json({
+      message: "Missão aceita com sucesso!",
+    });
+  } 
+  catch (error) {
+    console.log(error);
+    return res.status(500).json({
+        message: "Não foi possível aceitar a missão, tente novamente mais tarde"
+    });
+  }
 }
