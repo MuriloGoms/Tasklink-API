@@ -6,6 +6,6 @@ const taskRoutes = Router();
 
 taskRoutes.post("/task", authentication, createTask);
 taskRoutes.post("/accepted_Task/:id/accepted", authentication, acceptTask);
-taskRoutes.get("/getTasks", authentication, getTask);
+taskRoutes.get("/getTasks",getTask);
 
 export default taskRoutes;
