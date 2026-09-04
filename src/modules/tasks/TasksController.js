@@ -42,10 +42,8 @@ export async function acceptTask(req, res) {
         message: "A missão escolhida não esta disponível.",
       });
     }
-    console.log("REQ.USER:", req.user);
-    console.log("REQ.USER_ID:", req.user.userId);
-    console.log("BODY:", req.body);
-    console.log("PARAMS:", req.params);
+
+
     //Criar relacao user_tasks
     await database.query(
       "INSERT INTO user_tasks(user_id, mission_id, task_status, accepted_at) values ($1, $2, $3, NOW())",
@@ -72,7 +70,15 @@ export async function acceptTask(req, res) {
 export async function getTask(req, res) {
   try {
     const response = await database.query(
-      `SELECT * FROM missions WHERE mission_status = 'OPEN' ORDER BY mission_id DESC`,
+      `SELECT 
+      mission_id,
+      creator_id,
+      mission_title,
+      mission_description,
+      mission_reward,
+      mission_deadline::text AS mission_deadline,
+      mission_type 
+      FROM missions WHERE mission_status = 'OPEN' ORDER BY mission_id DESC`,
     );
 
     if (response.rows.length == 0) {
@@ -82,12 +88,47 @@ export async function getTask(req, res) {
       });
     }
 
-    return res.status(200).json(response);
+    return res.status(200).json(response, {
+      message: "Missão aceita com sucesso!"
+    });
   } catch (error) {
     console.log(error);
-    return res.status(400).json({
+    return res.status(500).json({
       message: "Não foi possível fazer a comunicação com o servidor",
       error,
     });
   }
+}
+
+export async function getMyTasks(req, res) {
+   try{
+    const userId = req.user.userId;
+
+    console.log(userId);
+    const response = await database.query(
+      `SELECT m.*
+      FROM user_tasks ut
+      JOIN missions m
+          ON ut.mission_id = m.mission_id
+      WHERE ut.user_id = $1`,
+      [userId]
+    );
+
+    console.log("missões encontradas: " ,response.rows);
+    if(response.rows.length === 0){
+      return res.status(400).json({
+        rows: [],
+        message: "Você ainda não aceitou nenhuma missão."
+      });
+    }
+
+    return res.status(200).json({
+      rows: response.rows
+    });
+   }
+   catch(error){
+    return res.status(500).json({
+      message: "Não foi possível fazer a comunicação com o servidor"
+    });
+   }
 }
