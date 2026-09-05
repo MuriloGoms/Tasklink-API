@@ -57,7 +57,8 @@ export async function createUser(req, res) {
 
 export async function getMe(req, res){
   try{
-    const user = await UserRepository.findById(req.user_id);
+    console.log(req.user.userId);
+    const user = await UserRepository.findById(req.user.userId);
 
     if(!user){
       return res.status(404).json({

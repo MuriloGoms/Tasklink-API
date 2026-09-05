@@ -104,7 +104,6 @@ export async function getMyTasks(req, res) {
    try{
     const userId = req.user.userId;
 
-    console.log(userId);
     const response = await database.query(
       `SELECT m.*
       FROM user_tasks ut
@@ -114,7 +113,7 @@ export async function getMyTasks(req, res) {
       [userId]
     );
 
-    console.log("missões encontradas: " ,response.rows);
+    console.log("missões encontradas: " ,response.rows); // Ver a resposta do banco
     if(response.rows.length === 0){
       return res.status(400).json({
         rows: [],
