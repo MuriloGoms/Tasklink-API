@@ -14,7 +14,7 @@ export async function login(req, res) {
 
   return res.status(200).json({
     message: "Login realizado com sucesso.",
-    token: result.token,
+    token: result.token, // Linha de teste, apagar depois
     user: result.user,
   });
 }
