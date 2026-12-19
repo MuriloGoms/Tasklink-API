@@ -1,17 +1,32 @@
-import express from 'express';
-import userRoutes from './modules/users/userRoutes.js';
-import cors from 'cors';
-import authRoutes from './modules/auth/authRoutes.js';
-import taskRoutes from './modules/tasks/tasksRoutes.js'
+import express from "express";
+import cors from "cors";
+import userRoutes from "./modules/users/userRoutes.js";
+import authRoutes from "./modules/auth/authRoutes.js";
+import taskRoutes from "./modules/tasks/tasksRoutes.js";
+import { errorHandler, notFound } from "./middlewares/errorHandler.js";
 
 const app = express();
 
-app.use(cors())
+// CORS_ORIGIN="http://localhost:5173,https://meusite.com" restringe as origens.
+// Sem a variável, qualquer origem é aceita (como antes).
+app.use(
+  cors(
+    process.env.CORS_ORIGIN
+      ? { origin: process.env.CORS_ORIGIN.split(",").map((o) => o.trim()) }
+      : undefined,
+  ),
+);
+
 // Permite que o express interprete o JSON enviado pelo front
 app.use(express.json());
+
+app.get("/health", (req, res) => res.json({ status: "ok" }));
 
 app.use("/users", userRoutes);
 app.use("/auth", authRoutes);
 app.use("/mission", taskRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
