@@ -1,33 +1,25 @@
-import jwt from 'jsonwebtoken';
+import jwt from "jsonwebtoken";
+import { HttpError } from "../utils/HttpError.js";
 
 // middleware: verifica a validade do token
-export function authentication(req, res, next){
-    const authHeader = req.headers.authorization;
+export function authentication(req, res, next) {
+  const authHeader = req.headers.authorization;
 
-    if(!authHeader){
-        return res.status(401).json({
-            message: "Token não fornecido."
-        });
-    }
+  if (!authHeader) {
+    throw new HttpError(401, "Token não fornecido.");
+  }
 
-    const [type, token] = authHeader.split(" ");
+  const [type, token] = authHeader.split(" ");
 
-    if(type !== "Bearer" || !token){
-        return res.status(401).json({
-            message: "Token inválido."
-        });
-    }
+  if (type?.toLowerCase() !== "bearer" || !token) {
+    throw new HttpError(401, "Token inválido.");
+  }
 
-    try{
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    throw new HttpError(401, "Token inválido ou expirado.");
+  }
 
-        req.user = decoded;
-
-        next();
-    }
-    catch(error){
-        return res.status(401).json({
-            message: "Token inválido ou expirado."
-        });
-    }
+  next();
 }

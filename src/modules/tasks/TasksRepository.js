@@ -1,17 +1,65 @@
-import database from '../../database/connection.js'
+import database from "../../database/connection.js";
 
-export async function create({
-    userId,
-    title,
-    description,
-    type,
-    reward,
-    deadline
-}){
-    const result = await database.query(
-        'INSERT INTO missions(creator_id, mission_title, mission_description, mission_type, mission_reward, mission_deadline) values ($1, $2, $3, $4, $5, $6) RETURNING *',
-        [userId, title, description, type, reward, deadline]
-    );
+// Colunas devolvidas ao front (o deadline vai como texto AAAA-MM-DD)
+const COLUMNS = `
+  m.mission_id,
+  m.creator_id,
+  m.mission_title,
+  m.mission_description,
+  m.mission_type,
+  m.mission_reward,
+  m.mission_deadline::text AS mission_deadline`;
 
-    return result.rows[0];
+export async function create({ userId, title, description, type, reward, deadline }) {
+  const result = await database.query(
+    `INSERT INTO missions
+       (creator_id, mission_title, mission_description, mission_type, mission_reward, mission_deadline, mission_status)
+     VALUES ($1, $2, $3, $4, $5, $6, 'OPEN')
+     RETURNING mission_id, creator_id, mission_title, mission_description,
+               mission_type, mission_reward, mission_deadline::text AS mission_deadline, mission_status`,
+    [userId, title, description, type, reward, deadline],
+  );
+
+  return result.rows[0];
+}
+
+// Missões abertas, no prazo, que não são do usuário e que ele ainda não aceitou
+export async function listAvailable(userId) {
+  const result = await database.query(
+    `SELECT ${COLUMNS}, m.mission_status
+       FROM missions m
+      WHERE m.mission_status = 'OPEN'
+        AND m.creator_id <> $1
+        AND m.mission_deadline >= CURRENT_DATE
+        AND NOT EXISTS (
+          SELECT 1 FROM user_tasks ut
+           WHERE ut.mission_id = m.mission_id AND ut.user_id = $1
+        )
+      ORDER BY m.mission_id DESC`,
+    [userId],
+  );
+
+  return result.rows;
+}
+
+// Missões que o usuário aceitou (role = participant) e que ele criou (role = creator)
+export async function listByUser(userId) {
+  const result = await database.query(
+    `SELECT * FROM (
+       SELECT ${COLUMNS},
+              CASE WHEN ut.task_status = 'accepted' THEN 'IN_PROGRESS' ELSE UPPER(ut.task_status) END AS mission_status,
+              'participant' AS role
+         FROM user_tasks ut
+         JOIN missions m ON m.mission_id = ut.mission_id
+        WHERE ut.user_id = $1
+       UNION ALL
+       SELECT ${COLUMNS}, m.mission_status, 'creator' AS role
+         FROM missions m
+        WHERE m.creator_id = $1
+     ) t
+     ORDER BY mission_id DESC`,
+    [userId],
+  );
+
+  return result.rows;
 }
