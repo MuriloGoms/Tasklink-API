@@ -61,7 +61,7 @@ describe("AuthService.login", () => {
         expect(error.message).toBe("Email ou senha incorretos.");
     })
 
-    it("throws an error when all is correct", async () => {
+    it("returns token and user data when credentials are correct", async () => {
         UserRepository.findByEmail.mockResolvedValue(userFromDatabase);
         bcrypt.compare.mockResolvedValue(true);
 

@@ -14,7 +14,7 @@ export async function registerService(name, email, password) {
 
   return {
     id: created.user_id,
-    name: created.user_id,
+    name: created.user_name,
     email: created.user_email,
   };
 }
