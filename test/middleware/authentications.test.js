@@ -12,7 +12,7 @@ function buildRes(){
 
 describe("authentication middleware", () => {
     beforeEach(() => {
-        process.env.JWT_SECRET = "segredo-do-test"
+        process.env.JWT_SECRET = "test-secret"
     })
 
     it("return 401 when there is no authorization", () => {
