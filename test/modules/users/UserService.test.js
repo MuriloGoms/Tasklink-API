@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { registerService } from "../../../src/modules/users/UserService.js";
 import { HttpError } from "../../../src/utils/HttpError.js";
 import * as UserRepository from "../../../src/modules/users/UserRepository.js";
+import bcrypt from "bcrypt";
 
 async function catchError(fn) {
   try {
@@ -23,9 +24,14 @@ vi.mock("../../../src/modules/users/UserRepository.js", () => ({
   create: vi.fn(),
 }));
 
+vi.mock("bcrypt", () => ({
+    default: { hash: vi.fn() },
+}));
+
 describe("UserService.register", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        bcrypt.hash.mockResolvedValue("hashed-password")
     });
 
   it("throws 409 when the email already exists", async () => {
@@ -40,4 +46,25 @@ describe("UserService.register", () => {
     expect(error.message).toBe("Email já cadastrado.");
     expect(UserRepository.create).not.toHaveBeenCalled();
   });
+  
+  it("create the user when the email is free", async () => {
+    UserRepository.findByEmail.mockResolvedValue(undefined);
+    UserRepository.create.mockResolvedValue({
+        user_id: 2,
+        user_name: "Murilo",
+        user_email: "murilo@gmail.com"
+    });
+
+    const result = await registerService("Murilo", "murilo@gmail.com", "hash");
+
+    expect(bcrypt.hash).toHaveBeenCalledWith("hash", 10);
+    expect(UserRepository.create).toHaveBeenCalledWith(
+        "Murilo",
+        "murilo@gmail.com",
+        "hashed-password",
+    );
+    expect(result).toEqual({ id: 2, name: "Murilo", email: "murilo@gmail.com" });
+    expect(result).not.toHaveProperty("passwordHash");
+
+  })
 });
