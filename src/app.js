@@ -20,7 +20,7 @@ app.use(
 // Permite que o express interprete o JSON enviado pelo front
 app.use(express.json());
 
-app.get("/health", (req, res) => res.json({ status: "testes" }));
+app.get("/health", (req, res) => res.json({ status: "ok" }));
 
 app.use("/users", userRoutes);
 app.use("/auth", authRoutes);

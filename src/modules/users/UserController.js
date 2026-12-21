@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import * as UserRepository from "./UserRepository.js";
 import { HttpError } from "../../utils/HttpError.js";
+import { registerService } from "./UserService.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
@@ -33,14 +34,7 @@ export async function createUser(req, res) {
     throw new HttpError(400, "As senhas não são iguais.");
   }
 
-  if (await UserRepository.findByEmail(email)) {
-    throw new HttpError(409, "Esse email já está cadastrado.");
-  }
-
-  // Criptografia da senha
-  const passwordHash = await bcrypt.hash(password, 10);
-
-  await UserRepository.create({ name, email, passwordHash });
+  await registerService(name, email, password)
 
   return res.status(201).json({ message: "Usuário cadastrado com sucesso." });
 }
