@@ -7,7 +7,9 @@ export async function login(req, res) {
   const password = typeof req.body?.password === "string" ? req.body.password : "";
 
   if (!email || !password) {
-    throw new HttpError(400, "Todos os campos são obrigatórios.");
+    return res(400).json({
+      message: "Todos os campos são obrigatórios."
+    });
   }
 
   const result = await AuthService.login(email, password);
