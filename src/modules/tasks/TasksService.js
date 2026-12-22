@@ -102,7 +102,7 @@ export async function acceptTask(userId, missionId) {
     }
 
     if (String(mission.creator_id) === String(userId)) {
-      throw new HttpError(403, "Você não pode aceitar a sua própria missão.");
+      throw new HttpError(409, "Você não pode aceitar sua própria missão.");
     }
 
     const already = await client.query(

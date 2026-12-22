@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as TasksRepository from "../../../src/modules/tasks/TasksRepository.js";
-import { createTask } from "../../../src/modules/tasks/TasksService.js";
+import { acceptTask, createTask } from "../../../src/modules/tasks/TasksService.js";
 import { HttpError } from "../../../src/utils/HttpError.js";
+import database from "../../../src/database/connection.js";
 
 async function catchError(fn) {
   try {
@@ -123,3 +124,86 @@ describe("TasksService.createTask", () => {
       expect(result).toEqual({ mission_id: 42 });
     })
 });
+
+describe("TasksService.acceptTasks", () => {
+  const openMission = {
+    mission_id: 10,
+    creator_id: 1,
+    mission_status: "OPEN",
+    expired: false,
+  };
+
+  // Create a fake client from database. Respond by SQL text (and not by calls order), so the test don't broke if reorder the querys.
+  function mockClient({ mission, alreadyAccepted = 0} = {}) {
+    const client = {
+      query: vi.fn(async (sql) => {
+        if(sql.includes("FROM missions")){
+          return { rows: mission ? [mission] : [] };
+        }
+        if(sql.includes("FROM user_tasks")){
+          return { rowCount: alreadyAccepted, rows: [] };
+        }
+        return { rows: [], rowsCount: 0 } // BEGIN, INSERT, COMMIT, ROLLBACK
+      }),
+      release: vi.fn(),
+    };
+
+    database.connect.mockResolvedValue(client);
+    return client;
+  }
+
+  // Only list text from executed SQL, to check what was played
+  const sqlDe = (client) => client.query.mock.calls.map((call) => call[0]);
+  const playedInsert = (client) =>  sqlDe(client).some((sql) => sql.includes("INSERT INTO user_tasks"));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ["a missão não existe", null, 0, 404, "Missão não encontrada."],
+    [
+      "a missão não está aberta",
+      {...openMission, mission_status: "IN_PROGRESS"},
+      0,
+      409,
+      "A missão escolhida não está disponível.",
+    ],
+    [
+      "a missão está expirada",
+      {...openMission, expired: true},
+      0,
+      409,
+      "A missão escolhida não está disponível.",
+    ],
+    [
+      "o usuário é o criador da missão",
+      {...openMission, creator_id: "2"}, // String in database, token number
+      0,
+      409,
+      "Você não pode aceitar sua própria missão.",
+    ],
+    [
+      "o usuário já aceitou a missão",
+      openMission,
+      1,
+      409,
+      "Você já aceitou esta missão.",
+    ],
+  ])("rejeita quando %s", async (_nome, mission, alreadyAccepted, status, message) => {
+    const client = mockClient({mission, alreadyAccepted});
+
+    const error = await catchError(() => acceptTask(2, 10));
+
+    expect(error).toBeInstanceOf(HttpError);
+    expect(error.status).toBe(status);
+    expect(error.message).toBe(message);
+
+    //in the event of any failure, undo the transaction, don't record anything and give back the connection
+    expect(sqlDe(client)).toContain("ROLLBACK");
+    expect(sqlDe(client)).not.toContain("COMMIT");
+    expect(playedInsert(client)).toBe(false);
+    expect(client.release).toHaveBeenCalledOnce();
+
+  })
+})
