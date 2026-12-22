@@ -69,7 +69,7 @@ describe("TasksService.createTask", () => {
     expect(TasksRepository.create).not.toHaveBeenCalled();
   });
 
-  it("Rejeita quando o body não é enviado", async () => {
+  it("Reject when the body isn't sent", async () => {
     const error = await catchError(() => createTask(1));
 
     expect(error).toBeInstanceOf(HttpError);
@@ -78,7 +78,7 @@ describe("TasksService.createTask", () => {
 
   })
 
-  it("Usa a mensagem certa para data no passado", async () => {
+  it("Use the right message to date in the past ", async () => {
     const error = await catchError(() => createTask(1, { ...validBody, deadline: "2026-06-14" }));
 
     expect(error.message).toBe("A data limite não pode estar no passado.");
@@ -97,7 +97,7 @@ describe("TasksService.createTask", () => {
     expect(TasksRepository.create).toHaveBeenCalled();
   });
 
-  it("Limpa os textos, arrendonda a recompesa e corta a data antes de salvar", async () => {
+  it("clear the texts, round up the rewards and trim the date before saveing ", async () => {
     await createTask(7, {
       title: "  Seguir perfil  ",
       description: "  Siga o perfil  ",
@@ -116,7 +116,7 @@ describe("TasksService.createTask", () => {
     });
   })
 
-  it("retorna o que o respositorio devolveu", async () => {
+  it("returns what the repository returned ", async () => {
       TasksRepository.create.mockResolvedValue({ mission_id: 42 });
 
       const result = await createTask(1, validBody);
@@ -206,4 +206,49 @@ describe("TasksService.acceptTasks", () => {
     expect(client.release).toHaveBeenCalledOnce();
 
   })
+
+  it("accept a task: record in user_tasks and confirm the transaction", async () => {
+    const client = mockClient({ mission: openMission });
+
+    await acceptTask(2, 10);
+
+    const insert = client.query.mock.calls.find(([sql]) => sql.includes("INSERT INTO user_tasks"));
+
+    expect(insert).toBeDefined();
+    expect(insert[1]).toEqual([2, 10]); //[userId, missionId]
+
+    expect(sqlDe(client)).toContain("BEGIN");
+    expect(sqlDe(client)).toContain("COMMIT");
+    expect(sqlDe(client)).not.toContain("ROLLBACK");
+
+  })
+
+  it("guive back the connection to pool when it works too", async () => {
+    const client = mockClient({ mission: openMission });
+
+    await acceptTask(2, 10);
+
+    expect(client.release).toHaveBeenCalledOnce();
+  })
+
+  it("undo the transaction and give connection back in the event of any database failure", async () => {
+    const client = mockClient({ mission: openMission });
+    const databaseError = new Error("conexão perdida");
+
+    // Make failure only the INSERT
+    const original = client.query.getMockImplementation();
+    client.query.mockImplementation(async (sql, params) => {
+      if(sql.includes("INSERT INTO user_tasks")) throw databaseError;
+      return original(sql, params);
+    })
+
+    const error = await catchError(() => acceptTask(2, 10));
+
+    expect(error).toBe(databaseError);
+    expect(sqlDe(client)).toContain("ROLLBACK");
+    expect(client.release).toHaveBeenCalledOnce();
+  })
+
+  
+
 })
