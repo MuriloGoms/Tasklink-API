@@ -10,7 +10,14 @@ const COLUMNS = `
   m.mission_reward,
   m.mission_deadline::text AS mission_deadline`;
 
-export async function create({ userId, title, description, type, reward, deadline }) {
+export async function create({
+  userId,
+  title,
+  description,
+  type,
+  reward,
+  deadline,
+}) {
   const result = await database.query(
     `INSERT INTO missions
        (creator_id, mission_title, mission_description, mission_type, mission_reward, mission_deadline, mission_status)
@@ -62,4 +69,34 @@ export async function listByUser(userId) {
   );
 
   return result.rows;
+}
+
+export async function findMissionForUpdate(client, missionId) {
+  const result = await client.query(
+    `SELECT mission_id, creator_id, mission_status,
+              (mission_deadline < CURRENT_DATE) AS expired
+         FROM missions
+        WHERE mission_id = $1
+          FOR UPDATE`,
+    [missionId],
+  );
+
+  return result.rows[0];
+}
+
+export async function hasUserAccepted(client, userId, missionId) {
+  const result = await client.query(
+    "SELECT 1 FROM user_tasks WHERE user_id = $1 AND mission_id = $2",
+    [userId, missionId],
+  );
+
+  return result.rowCount > 0;
+}
+
+export async function insertUserTask(client, userId, missionId) {
+  await client.query(
+    "INSERT INTO user_tasks (user_id, mission_id, task_status, accepted_at) VALUES ($1, $2, 'accepted', NOW())",
+    [userId, missionId],
+  );
+
 }
