@@ -82,16 +82,7 @@ export async function acceptTask(userId, missionId) {
   try {
     await client.query("BEGIN");
 
-    const found = await client.query(
-      `SELECT mission_id, creator_id, mission_status,
-              (mission_deadline < CURRENT_DATE) AS expired
-         FROM missions
-        WHERE mission_id = $1
-          FOR UPDATE`,
-      [missionId],
-    );
-
-    const mission = found.rows[0];
+    const mission = await TaskRepository.findMissionForUpdate(client, missionId);
 
     if (!mission) {
       throw new HttpError(404, "Missão não encontrada.");
@@ -105,19 +96,13 @@ export async function acceptTask(userId, missionId) {
       throw new HttpError(409, "Você não pode aceitar sua própria missão.");
     }
 
-    const already = await client.query(
-      "SELECT 1 FROM user_tasks WHERE user_id = $1 AND mission_id = $2",
-      [userId, missionId],
-    );
+    const already = await TaskRepository.hasUserAccepted(client, userId, missionId);
 
-    if (already.rowCount > 0) {
+    if (already) {
       throw new HttpError(409, "Você já aceitou esta missão.");
     }
 
-    await client.query(
-      "INSERT INTO user_tasks (user_id, mission_id, task_status, accepted_at) VALUES ($1, $2, 'accepted', NOW())",
-      [userId, missionId],
-    );
+    await TaskRepository.insertUserTask(client, userId, missionId);
 
     await client.query("COMMIT");
   } catch (error) {

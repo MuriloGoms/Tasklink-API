@@ -20,6 +20,9 @@ vi.mock("../../../src/modules/tasks/TasksRepository.js", () => ({
   create: vi.fn(),
   listAvailable: vi.fn(),
   listByUser: vi.fn(),
+  findMissionForUpdate: vi.fn(),
+  hasUserAccepted: vi.fn(),
+  insertUserTask: vi.fn(),
 }));
 
 describe("TasksService.createTask", () => {
@@ -34,7 +37,7 @@ describe("TasksService.createTask", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Freeze the time in 01:00 UTC day 16 = 22:00 day 15 in brazil
+    // Freeze time in 01:00 UTC day 16 = 22:00 day 15 in brazil
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-16T01:00:00Z")); 
 
@@ -133,65 +136,56 @@ describe("TasksService.acceptTasks", () => {
     expired: false,
   };
 
-  // Create a fake client from database. Respond by SQL text (and not by calls order), so the test don't broke if reorder the querys.
-  function mockClient({ mission, alreadyAccepted = 0} = {}) {
-    const client = {
-      query: vi.fn(async (sql) => {
-        if(sql.includes("FROM missions")){
-          return { rows: mission ? [mission] : [] };
-        }
-        if(sql.includes("FROM user_tasks")){
-          return { rowCount: alreadyAccepted, rows: [] };
-        }
-        return { rows: [], rowsCount: 0 } // BEGIN, INSERT, COMMIT, ROLLBACK
-      }),
-      release: vi.fn(),
-    };
+  //
+  let client;
 
-    database.connect.mockResolvedValue(client);
-    return client;
-  }
-
-  // Only list text from executed SQL, to check what was played
-  const sqlDe = (client) => client.query.mock.calls.map((call) => call[0]);
-  const playedInsert = (client) =>  sqlDe(client).some((sql) => sql.includes("INSERT INTO user_tasks"));
+  const comand = () => client.query.mock.calls.map(([sql]) => sql);
 
   beforeEach(() => {
     vi.clearAllMocks();
+
+    client = { query: vi.fn().mockResolvedValue({}), release: vi.fn()};
+    database.connect.mockResolvedValue(client);
+
+    TasksRepository.findMissionForUpdate.mockResolvedValue(openMission);
+    TasksRepository.hasUserAccepted.mockResolvedValue(false);
+    TasksRepository.insertUserTask.mockResolvedValue(undefined);
+    
   });
 
   it.each([
-    ["a missão não existe", null, 0, 404, "Missão não encontrada."],
+    ["a missão não existe", undefined, false, 404, "Missão não encontrada."],
     [
       "a missão não está aberta",
       {...openMission, mission_status: "IN_PROGRESS"},
-      0,
+      false,
       409,
       "A missão escolhida não está disponível.",
     ],
     [
       "a missão está expirada",
       {...openMission, expired: true},
-      0,
+      false,
       409,
       "A missão escolhida não está disponível.",
     ],
     [
       "o usuário é o criador da missão",
       {...openMission, creator_id: "2"}, // String in database, token number
-      0,
+      false,
       409,
       "Você não pode aceitar sua própria missão.",
     ],
     [
       "o usuário já aceitou a missão",
       openMission,
-      1,
+      true,
       409,
       "Você já aceitou esta missão.",
     ],
   ])("rejeita quando %s", async (_nome, mission, alreadyAccepted, status, message) => {
-    const client = mockClient({mission, alreadyAccepted});
+    TasksRepository.findMissionForUpdate.mockResolvedValue(mission);
+    TasksRepository.hasUserAccepted.mockResolvedValue(alreadyAccepted);
 
     const error = await catchError(() => acceptTask(2, 10));
 
@@ -200,55 +194,49 @@ describe("TasksService.acceptTasks", () => {
     expect(error.message).toBe(message);
 
     //in the event of any failure, undo the transaction, don't record anything and give back the connection
-    expect(sqlDe(client)).toContain("ROLLBACK");
-    expect(sqlDe(client)).not.toContain("COMMIT");
-    expect(playedInsert(client)).toBe(false);
+    expect(comand()).toContain("ROLLBACK");
+    expect(comand()).not.toContain("COMMIT");
+    expect(TasksRepository.insertUserTask).not.toHaveBeenCalled()
     expect(client.release).toHaveBeenCalledOnce();
 
   })
 
-  it("accept a task: record in user_tasks and confirm the transaction", async () => {
-    const client = mockClient({ mission: openMission });
+  it("it doesn't check whether you've already accepted it when the mission isn't even available yet", async () => {
+    TasksRepository.findMissionForUpdate.mockResolvedValue({
+      ...openMission, mission_status: "CLOSED",
+    });
 
+    await catchError(() => acceptTask(2, 10));
+
+    expect(TasksRepository.hasUserAccepted).not.toHaveBeenCalled();
+  });
+
+  it("accept a task: record in user_tasks and confirm the transaction", async () => {
     await acceptTask(2, 10);
 
-    const insert = client.query.mock.calls.find(([sql]) => sql.includes("INSERT INTO user_tasks"));
+    // The check receive the SAME transaction client
+    expect(TasksRepository.findMissionForUpdate).toHaveBeenCalledWith(client, 10);
+    expect(TasksRepository.hasUserAccepted).toHaveBeenCalledWith(client, 2, 10);
+    expect(TasksRepository.insertUserTask).toHaveBeenCalledWith(client, 2, 10);
 
-    expect(insert).toBeDefined();
-    expect(insert[1]).toEqual([2, 10]); //[userId, missionId]
-
-    expect(sqlDe(client)).toContain("BEGIN");
-    expect(sqlDe(client)).toContain("COMMIT");
-    expect(sqlDe(client)).not.toContain("ROLLBACK");
-
+    expect(comand()).toEqual(["BEGIN", "COMMIT"]);
   })
 
   it("guive back the connection to pool when it works too", async () => {
-    const client = mockClient({ mission: openMission });
-
     await acceptTask(2, 10);
 
     expect(client.release).toHaveBeenCalledOnce();
   })
 
   it("undo the transaction and give connection back in the event of any database failure", async () => {
-    const client = mockClient({ mission: openMission });
     const databaseError = new Error("conexão perdida");
-
-    // Make failure only the INSERT
-    const original = client.query.getMockImplementation();
-    client.query.mockImplementation(async (sql, params) => {
-      if(sql.includes("INSERT INTO user_tasks")) throw databaseError;
-      return original(sql, params);
-    })
+    TasksRepository.insertUserTask.mockRejectedValue(databaseError);
 
     const error = await catchError(() => acceptTask(2, 10));
 
     expect(error).toBe(databaseError);
-    expect(sqlDe(client)).toContain("ROLLBACK");
+    expect(comand()).toContain("ROLLBACK");
+    expect(comand()).not.toContain("COMMIT");
     expect(client.release).toHaveBeenCalledOnce();
   })
-
-  
-
 })
