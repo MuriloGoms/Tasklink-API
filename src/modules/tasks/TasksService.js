@@ -82,7 +82,7 @@ export async function acceptTask(userId, missionId) {
   try {
     await client.query("BEGIN");
 
-    const mission = TaskRepository.findMissionForUpdate(client, missionId);
+    const mission = await TaskRepository.findMissionForUpdate(client, missionId);
 
     if (!mission) {
       throw new HttpError(404, "Missão não encontrada.");
@@ -98,7 +98,7 @@ export async function acceptTask(userId, missionId) {
 
     const already = await TaskRepository.hasUserAccepted(client, userId, missionId);
 
-    if (already.rowCount > 0) {
+    if (already) {
       throw new HttpError(409, "Você já aceitou esta missão.");
     }
 

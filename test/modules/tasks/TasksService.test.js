@@ -230,7 +230,7 @@ describe("TasksService.acceptTasks", () => {
 
   it("undo the transaction and give connection back in the event of any database failure", async () => {
     const databaseError = new Error("conexão perdida");
-    TasksRepository.insertUserTask.mockResolvedValue(databaseError);
+    TasksRepository.insertUserTask.mockRejectedValue(databaseError);
 
     const error = await catchError(() => acceptTask(2, 10));
 
