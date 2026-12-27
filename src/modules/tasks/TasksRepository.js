@@ -60,7 +60,7 @@ export async function listByUser(userId) {
          JOIN missions m ON m.mission_id = ut.mission_id
         WHERE ut.user_id = $1
        UNION ALL
-       SELECT ${COLUMNS}, m.mission_status, 'creator' AS role
+       SELECT ${COLUMNS}, m.mission_status::text AS mission_status, 'creator' AS role
          FROM missions m
         WHERE m.creator_id = $1
      ) t

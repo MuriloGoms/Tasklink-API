@@ -7,7 +7,7 @@ export async function login(req, res) {
   const password = typeof req.body?.password === "string" ? req.body.password : "";
 
   if (!email || !password) {
-    return res(400).json({
+    return res.status(400).json({
       message: "Todos os campos são obrigatórios."
     });
   }

@@ -19,7 +19,7 @@ export async function findById(id) {
   return result.rows[0];
 }
 
-export async function create({ name, email, passwordHash }) {
+export async function create( name, email, passwordHash ) {
   const result = await database.query(
     "INSERT INTO users (user_name, user_email, user_password) VALUES ($1, $2, $3) RETURNING user_id, user_name, user_email",
     [name, email, passwordHash],

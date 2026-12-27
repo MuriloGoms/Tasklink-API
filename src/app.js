@@ -24,7 +24,7 @@ app.get("/health", (req, res) => res.json({ status: "ok" }));
 
 app.use("/users", userRoutes);
 app.use("/auth", authRoutes);
-app.use("/mission", taskRoutes);
+app.use("/tasks", taskRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
