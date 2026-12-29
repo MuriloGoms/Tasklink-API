@@ -23,6 +23,8 @@ vi.mock("../../../src/modules/tasks/TasksRepository.js", () => ({
   findMissionForUpdate: vi.fn(),
   hasUserAccepted: vi.fn(),
   insertUserTask: vi.fn(),
+  setMissionStatus: vi.fn(),
+  deleteUserTask: vi.fn(),
 }));
 
 describe("TasksService.createTask", () => {
