@@ -100,3 +100,46 @@ export async function insertUserTask(client, userId, missionId) {
   );
 
 }
+
+export async function setMissionStatus(client, missionId, status) {
+  await client.query(
+    "UPDATE missions SET mission_status = $1 WHERE mission_id = $2",
+    [status, missionId],
+  );
+}
+
+export async function deleteUserTaks(client, missionId, userId) {
+  const result = await client.query(
+    "DELETE FROM user_tasks WHERE user_id = $1 AND mission_id = $2 AND task_status = 'accepted'",
+    [userId, missionId],
+  );
+
+  return result.rowCount > 0;
+}
+
+export async function submitDelivery(client, userId, missionId, { message, fileUrl }){
+  const result = await client.query(
+    `UPDATE user_tasks
+        SET task_status = 'in_review', delivery_message = $3, proof_url = $4,
+            submitted_at = NOW(), review_message = NULL
+      WHERE user_id = $1 AND mission_id = $2 AND task_status = 'accepted'`,
+      [userId, missionId, message, fileUrl],
+  );
+
+  return result.rowCount > 0;
+}
+
+export async function reviewDelivery(client, missionId, { approved, message }) {
+  const result = await client.query(
+    `UPDATE user_tasks
+        SET task_status = CASE WHEN $2::boolean THEN 'completed' ELSE 'accepted' END,
+            progress = CASE WHEN $2::boolean THEN 100 ELSE progress END,
+            completed_at = CASE WHEN $2::boolean THEN NOW() END,
+            reviewed_at = NOW(),
+            review_message = $3
+      WHERE mission_id = $1 AND task_status = 'in_review'`,
+    [missionId, approved, message],
+  );
+
+  return result.rowCount > 0;
+}
