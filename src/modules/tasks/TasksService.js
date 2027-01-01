@@ -126,7 +126,7 @@ export async function abandonedTask(userId, missionId){
 
     await TaskRepository.findMissionForUpdate(client, missionId);
 
-    const removed = TaskRepository.deleteUserTaks(client, missionId, userId);
+    const removed = await TaskRepository.deleteUserTaks(client, missionId, userId);
 
     if(!removed){
       throw new HttpError(409, "Você não pode desistir da missão.");
@@ -168,11 +168,11 @@ export async function withLockedMission(missionId, work){
     throw error;
   }
   finally{
-    client.release;
+    client.release();
   }
 }
 
-const cleanText = (value) => (typeof value === "string" ? value.trim : "");
+const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
 export async function deliverTask(userId, missionId, body = {}, file){
   const message = cleanText(body.message);
@@ -181,7 +181,7 @@ export async function deliverTask(userId, missionId, body = {}, file){
     throw new HttpError(400, "Anexe um arquivo ou escreva uma mensagem.");
   }
 
-  if(message > 1000){
+  if(message.length > 1000){
     throw new HttpError(400, "A mensagem deve ter no máximo 1000 caracteres.");
   }
 
@@ -207,7 +207,7 @@ export async function reviewTask(userId, missionId, body = {}) {
     throw new HttpError(400, "Decisão inválida");
   }
 
-  if(decision == "rejected" && !message){
+  if(decision === "reject" && !message){
     throw new HttpError(400, "Explique o motivo da recusa.");
   }
 
@@ -215,7 +215,7 @@ export async function reviewTask(userId, missionId, body = {}) {
     throw new HttpError(400, "A mensagem deve ter no máximo 500 caraceteres.");
   }
 
-  const approved = decision === "aprove";
+  const approved = decision === "approve";
 
   await withLockedMission(missionId, async (client, mission) => {
     if(String(mission.creator_id) !== String(userId)){

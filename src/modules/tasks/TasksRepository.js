@@ -49,20 +49,42 @@ export async function listAvailable(userId) {
   return result.rows;
 }
 
-// Missões que o usuário aceitou (role = participant) e que ele criou (role = creator)
+// Missões que o usuário aceitou (role = participant) e que ele criou (role = creator).
+// As criadas por ele que estão com outra pessoa (IN_PROGRESS) não entram na lista:
+// voltam a aparecer quando houver uma entrega para analisar.
 export async function listByUser(userId) {
   const result = await database.query(
     `SELECT * FROM (
        SELECT ${COLUMNS},
-              CASE WHEN ut.task_status = 'accepted' THEN 'IN_PROGRESS' ELSE UPPER(ut.task_status) END AS mission_status,
-              'participant' AS role
+              CASE ut.task_status
+                WHEN 'accepted' THEN 'IN_PROGRESS'
+                WHEN 'approved' THEN 'COMPLETED'
+                ELSE UPPER(ut.task_status)
+              END AS mission_status,
+              'participant' AS role,
+              ut.progress,
+              ut.review_message,
+              NULL::text AS delivery_message,
+              NULL::text AS delivery_file_url,
+              NULL::text AS delivery_user_name
          FROM user_tasks ut
          JOIN missions m ON m.mission_id = ut.mission_id
         WHERE ut.user_id = $1
        UNION ALL
-       SELECT ${COLUMNS}, m.mission_status::text AS mission_status, 'creator' AS role
+       SELECT ${COLUMNS},
+              m.mission_status::text AS mission_status,
+              'creator' AS role,
+              NULL::smallint AS progress,
+              NULL::text AS review_message,
+              ut.delivery_message,
+              ut.proof_url AS delivery_file_url,
+              u.user_name::text AS delivery_user_name
          FROM missions m
+         LEFT JOIN user_tasks ut
+           ON ut.mission_id = m.mission_id AND ut.task_status = 'in_review'
+         LEFT JOIN users u ON u.user_id = ut.user_id
         WHERE m.creator_id = $1
+          AND m.mission_status <> 'IN_PROGRESS'
      ) t
      ORDER BY mission_id DESC`,
     [userId],
@@ -132,7 +154,7 @@ export async function submitDelivery(client, userId, missionId, { message, fileU
 export async function reviewDelivery(client, missionId, { approved, message }) {
   const result = await client.query(
     `UPDATE user_tasks
-        SET task_status = CASE WHEN $2::boolean THEN 'completed' ELSE 'accepted' END,
+        SET task_status = CASE WHEN $2::boolean THEN 'approved' ELSE 'accepted' END,
             progress = CASE WHEN $2::boolean THEN 100 ELSE progress END,
             completed_at = CASE WHEN $2::boolean THEN NOW() END,
             reviewed_at = NOW(),

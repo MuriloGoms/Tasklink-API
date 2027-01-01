@@ -4,6 +4,7 @@ import userRoutes from "./modules/users/userRoutes.js";
 import authRoutes from "./modules/auth/authRoutes.js";
 import taskRoutes from "./modules/tasks/tasksRoutes.js";
 import { errorHandler, notFound } from "./middlewares/errorHandler.js";
+import { UPLOAD_DIR } from "./middlewares/upload.js";
 
 const app = express();
 
@@ -21,6 +22,9 @@ app.use(
 app.use(express.json());
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
+
+// Serve os anexos das entregas
+app.use("/uploads", express.static(UPLOAD_DIR));
 
 app.use("/users", userRoutes);
 app.use("/auth", authRoutes);
