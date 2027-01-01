@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as Repo from "../../../src/modules/tasks/TasksRepository.js";
 import { reviewTask, deliverTask, abandonedTask } from "../../../src/modules/tasks/TasksService.js";
+import * as Messages from "../../../src/modules/messages/MessagesRepository.js";
 import database from "../../../src/database/connection.js";
 
 vi.mock("../../../src/database/connection.js", () => ({ default: { connect: vi.fn() } }));
@@ -12,6 +13,8 @@ vi.mock("../../../src/modules/tasks/TasksRepository.js", () => ({
   deleteUserTaks: vi.fn(),
 }));
 
+vi.mock("../../../src/modules/messages/MessagesRepository.js", () => ({ create: vi.fn() }));
+
 describe("entrega e análise", () => {
   let client;
 
@@ -21,7 +24,7 @@ describe("entrega e análise", () => {
     database.connect.mockResolvedValue(client);
     Repo.findMissionForUpdate.mockResolvedValue({ creator_id: "1" });
     Repo.submitDelivery.mockResolvedValue(true);
-    Repo.reviewDelivery.mockResolvedValue(true);
+    Repo.reviewDelivery.mockResolvedValue("2");
   });
 
   it.each([
@@ -33,6 +36,10 @@ describe("entrega e análise", () => {
     expect(Repo.reviewDelivery).toHaveBeenCalledWith(client, 10, { approved, message: "ok" });
     expect(Repo.setMissionStatus).toHaveBeenCalledWith(client, 10, status);
     expect(client.release).toHaveBeenCalledOnce();
+    expect(Messages.create).toHaveBeenCalledWith(
+      expect.objectContaining({ senderId: 1, receiverId: "2", missionId: 10 }),
+      client,
+    );
   });
 
   it("recusa sem motivo é rejeitada", async () => {
@@ -43,6 +50,10 @@ describe("entrega e análise", () => {
     await deliverTask(2, 10, { message: " feito " });
 
     expect(Repo.submitDelivery).toHaveBeenCalledWith(client, 2, 10, { message: "feito", fileUrl: null });
+    expect(Messages.create).toHaveBeenCalledWith(
+      expect.objectContaining({ senderId: 2, receiverId: "1", kind: "delivery", content: "feito" }),
+      client,
+    );
   });
 
   it("não reabre a missão de outra pessoa", async () => {

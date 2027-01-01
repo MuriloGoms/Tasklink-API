@@ -10,6 +10,10 @@ export function errorHandler(err, req, res, next) {
     return res.status(err.status).json({ message: err.message });
   }
 
+  if (err.name === "MulterError") {
+    return res.status(400).json({ message: "Envie um único arquivo de até 10 MB." });
+  }
+
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ message: "JSON inválido." });
   }
