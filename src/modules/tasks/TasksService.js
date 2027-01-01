@@ -1,5 +1,7 @@
 import database from "../../database/connection.js";
 import * as TaskRepository from "./TasksRepository.js";
+import * as Messages from "../messages/MessagesRepository.js";
+import { notify } from "../../realtime/socket.js";
 import { HttpError } from "../../utils/HttpError.js";
 
 export const MISSION_TYPES = [
@@ -185,7 +187,9 @@ export async function deliverTask(userId, missionId, body = {}, file){
     throw new HttpError(400, "A mensagem deve ter no máximo 1000 caracteres.");
   }
 
-  await withLockedMission(missionId, async (client) => {
+  let recipients;
+
+  await withLockedMission(missionId, async (client, mission) => {
     const sent = await TaskRepository.submitDelivery(client, userId, missionId, {
       message: message || null,
       fileUrl: file ? `/uploads/${file.filename}` : null,
@@ -196,7 +200,23 @@ export async function deliverTask(userId, missionId, body = {}, file){
     }
 
     await TaskRepository.setMissionStatus(client, missionId, "IN_REVIEW");
+
+    // Registra a entrega no chat com o criador (o chat nasce na primeira mensagem)
+    await Messages.create({
+      senderId: userId,
+      receiverId: mission.creator_id,
+      content: message,
+      kind: "delivery",
+      missionId,
+      fileUrl: file ? `/uploads/${file.filename}` : null,
+      fileName: file?.originalname ?? null,
+    }, client);
+
+    recipients = [userId, mission.creator_id];
   });
+
+  // Só avisa depois do COMMIT
+  notify(recipients, { type: "message" });
 }
 
 export async function reviewTask(userId, missionId, body = {}) {
@@ -217,17 +237,31 @@ export async function reviewTask(userId, missionId, body = {}) {
 
   const approved = decision === "approve";
 
+  let recipients;
+
   await withLockedMission(missionId, async (client, mission) => {
     if(String(mission.creator_id) !== String(userId)){
       throw new HttpError(403, "Só o criador pode analisar essa task");
     }
 
-    const reviewed = await TaskRepository.reviewDelivery(client, missionId, { approved, message: message || null});
+    const participantId = await TaskRepository.reviewDelivery(client, missionId, { approved, message: message || null});
 
-    if(!reviewed){
+    if(!participantId){
       throw new HttpError(409, "Não a entrega aguardando análise.");
     }
 
     await TaskRepository.setMissionStatus(client, missionId, approved ? "COMPLETED" : "IN_PROGRESS");
+
+    await Messages.create({
+      senderId: userId,
+      receiverId: participantId,
+      content: message,
+      kind: approved ? "approved" : "rejected",
+      missionId,
+    }, client);
+
+    recipients = [userId, participantId];
   });
+
+  notify(recipients, { type: "message" });
 }

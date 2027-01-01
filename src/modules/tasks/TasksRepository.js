@@ -159,9 +159,10 @@ export async function reviewDelivery(client, missionId, { approved, message }) {
             completed_at = CASE WHEN $2::boolean THEN NOW() END,
             reviewed_at = NOW(),
             review_message = $3
-      WHERE mission_id = $1 AND task_status = 'in_review'`,
+      WHERE mission_id = $1 AND task_status = 'in_review'
+      RETURNING user_id`,
     [missionId, approved, message],
   );
 
-  return result.rowCount > 0;
+  return result.rows[0]?.user_id; // quem entregou
 }
